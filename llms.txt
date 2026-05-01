@@ -1,0 +1,171 @@
+# nepali-nlp-pro-max — LLM cheat sheet
+
+> Nepali natural language processing utilities. Devanagari normalizer, sentence and word tokenizer, curated stopwords (220+), light stemmer, script detection, embedded number-word extraction.
+> Zero deps. ESM + CJS. TypeScript-first. Tree-shakeable.
+
+## TL;DR
+
+| You want… | Call |
+|---|---|
+| Clean Devanagari text | `normalize(text)` — NFC + strip ZWNJ/ZWJ + collapse whitespace |
+| Sentence split | `tokenizeSentences("नमस्ते। …")` — splits on `।` / `॥` / `?` / `!` |
+| Word tokens | `tokenizeWords("म नेपालमा बस्छु।")` |
+| Char iteration | `tokenizeCharacters("नेपाल")` — Unicode-safe |
+| Drop stopwords | `removeStopwords(tokens)` |
+| Stem suffixes | `stem("नेपालमा")` → `"नेपाल"` |
+| Is it Devanagari? | `isDevanagari(s)` / `containsDevanagari(s)` |
+| Mixed-script routing | `detectScript(s)` / `mixedScriptRatio(s)` |
+| Extract numbers from text | `extractNumbers("मलाई २ लाख ५ हजार चाहिन्छ")` → `[{ value: 205000n, ... }]` |
+| Parse one number-word | `parseNumberWord("एक करोड पच्चीस लाख")` → `12500000n` |
+
+## Mental model (5 rules)
+
+1. **Always normalize first.** Most "search misses" in Nepali pipelines are ZWNJ/ZWJ pollution or decomposed-vs-precomposed forms. `normalize()` fixes it.
+2. **Sentence boundary = `।` / `॥` / `?` / `!` followed by whitespace or EOS.** Latin-style `.` is too noisy in mixed text.
+3. **Stemmer is suffix-strip, not full morphology.** Strips case markers (`-ले`, `-को`, `-मा`, `-लाई`, `-बाट`, …), plurals (`-हरू`), and verb auxiliaries. Use `minResidue` to control over-stripping.
+4. **Stopwords are a starting point.** Bundled set is general-purpose; pass `{ extra, exclude }` for domain-specific tuning. Or pass `stopwords` to fully replace.
+5. **Number extraction is greedy.** `extractNumbers` walks the text and captures the longest valid run starting at each position. Mixes Devanagari digits, ASCII digits, and number words.
+
+## Type signatures (verbatim)
+
+```ts
+type Script = "devanagari" | "latin" | "mixed" | "none";
+
+interface NormalizeOptions {
+  stripZeroWidth?: boolean;    // default true
+  collapseWhitespace?: boolean; // default true
+  nfc?: boolean;                // default true
+}
+
+interface StopwordOptions {
+  stopwords?: ReadonlySet<string> | readonly string[];  // override default
+  extra?: readonly string[];                            // add to default
+  exclude?: readonly string[];                          // remove from default
+}
+
+interface StemOptions {
+  suffixes?: readonly string[];   // override default CASE_MARKERS
+  minResidue?: number;            // default 2 — min length after strip
+}
+
+interface NumberMatch {
+  value: bigint;
+  raw: string;
+  start: number;
+  end: number;
+}
+
+// Normalize
+function normalize(input: string, options?: NormalizeOptions): string;
+function stripZeroWidth(input: string): string;
+function toNFC(input: string): string;
+
+// Script detection
+function isDevanagari(s: string): boolean;
+function containsDevanagari(s: string): boolean;
+function containsLatin(s: string): boolean;
+function detectScript(s: string): Script;
+function mixedScriptRatio(s: string): number;  // 0..1, fraction of Devanagari letters
+
+// Tokenize
+function tokenizeSentences(text: string): string[];
+function tokenizeWords(text: string): string[];
+function tokenizeCharacters(text: string): string[];
+
+// Stopwords
+const STOPWORDS: ReadonlySet<string>;        // 220+ entries
+function isStopword(word: string, options?: StopwordOptions): boolean;
+function removeStopwords(tokens: readonly string[], options?: StopwordOptions): string[];
+
+// Stemmer
+const CASE_MARKERS: readonly string[];        // suffix list, longest-first
+function stem(word: string, options?: StemOptions): string;
+function stemAll(tokens: readonly string[], options?: StemOptions): string[];
+
+// Number-word extraction
+const NUMBER_WORDS: ReadonlyMap<string, bigint>;
+function parseNumberWord(input: string): bigint | null;
+function extractNumbers(text: string): NumberMatch[];
+
+// Constants
+const DEVANAGARI_BLOCK_RE: RegExp;
+const LATIN_BLOCK_RE: RegExp;
+const DEVANAGARI_DIGITS_RE: RegExp;
+```
+
+## Common patterns
+
+### Search-index pre-processing
+
+```ts
+import { normalize, tokenizeWords, removeStopwords, stemAll } from "nepali-nlp-pro-max";
+
+function indexable(text: string): string[] {
+  return stemAll(removeStopwords(tokenizeWords(normalize(text))));
+}
+```
+
+### Mixed-script routing
+
+```ts
+import { detectScript, mixedScriptRatio } from "nepali-nlp-pro-max";
+const script = detectScript(text);
+if (script === "mixed") {
+  const ratio = mixedScriptRatio(text);
+  // > 0.5 → likely Nepali content with English loanwords
+}
+```
+
+### Extract amounts from news article
+
+```ts
+import { extractNumbers } from "nepali-nlp-pro-max";
+const matches = extractNumbers(article);
+for (const m of matches) {
+  console.log(`Found ${m.value} at [${m.start}, ${m.end}): "${m.raw}"`);
+}
+```
+
+### Domain-tuned stopwords
+
+```ts
+removeStopwords(tokens, { extra: ["समाचार", "विशेष"] });    // news app
+removeStopwords(tokens, { exclude: ["र", "तर"] });          // discourse analysis keeps connectives
+removeStopwords(tokens, { stopwords: customSet });          // full override
+```
+
+## Anti-patterns
+
+| Don't | Do |
+|---|---|
+| `text.split(" ")` | `tokenizeWords(normalize(text))` — handles Devanagari punctuation |
+| `text.split("।")` | `tokenizeSentences(text)` — handles `॥`, `?`, `!`, mixed-script |
+| Hard-code stopwords inline | use `STOPWORDS` + `extra`/`exclude` options |
+| Strip 1-char roots aggressively | rely on `minResidue` (default 2) |
+| Treat `extractNumbers` as a generic NLP entity extractor | it's number-words only — pair with NER for full IE |
+
+## Imports cheat sheet
+
+```ts
+import {
+  // Normalize
+  normalize, stripZeroWidth, toNFC,
+  // Script
+  isDevanagari, containsDevanagari, containsLatin, detectScript, mixedScriptRatio,
+  // Tokenize
+  tokenizeSentences, tokenizeWords, tokenizeCharacters,
+  // Stopwords
+  STOPWORDS, isStopword, removeStopwords,
+  // Stemmer
+  CASE_MARKERS, stem, stemAll,
+  // Number-word extraction
+  NUMBER_WORDS, parseNumberWord, extractNumbers,
+  // Regex constants
+  DEVANAGARI_BLOCK_RE, LATIN_BLOCK_RE, DEVANAGARI_DIGITS_RE,
+} from "nepali-nlp-pro-max";
+
+import type {
+  NormalizeOptions, StopwordOptions, StemOptions,
+  NumberMatch, Script,
+} from "nepali-nlp-pro-max";
+```
