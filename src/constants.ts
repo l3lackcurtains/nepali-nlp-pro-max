@@ -5,13 +5,26 @@
  * Stopword list compiled from common Nepali NLP corpora (Sitaula 2021, NepaliKit
  * default set), de-duplicated and pruned to a moderate-size base. Use the
  * `removeStopwords` options to extend or exclude per-app.
+ *
+ * The exported collections are immutable: `STOPWORDS.add(...)` and
+ * `NUMBER_WORDS.set(...)` throw a `TypeError` instead of silently
+ * corrupting state shared by every consumer of the package.
  */
+
+import { immutableMap, immutableSet } from "./internal.js";
 
 /** Devanagari Unicode block: U+0900 .. U+097F (main) + U+A8E0..A8FF (extended). */
 export const DEVANAGARI_BLOCK_RE = /[ऀ-ॿ꣠-ꣿ]/u;
 
-/** Latin Unicode block (Basic Latin + Latin-1 Supplement letters). */
-export const LATIN_BLOCK_RE = /[A-Za-zÀ-ɏ]/u;
+/**
+ * Latin-script letters (Basic Latin, Latin-1 Supplement, Latin Extended-A/B,
+ * and the Latin blocks used by Vietnamese loanwords).
+ *
+ * Script-aware rather than a raw code-point range: `À-ɏ` also contains
+ * `×` (U+00D7) and `÷` (U+00F7), which are math symbols, not Latin
+ * letters, and must not classify a string as Latin.
+ */
+export const LATIN_BLOCK_RE = /[\p{Script=Latin}]/u;
 
 /** Devanagari digit block: U+0966 (०) .. U+096F (९). */
 export const DEVANAGARI_DIGITS_RE = /[०-९]/u;
@@ -26,86 +39,94 @@ export const DEVANAGARI_DIGITS_RE = /[०-९]/u;
  *  - Possessive variants: को, की, का, हरूको, हरूका, हरूकी
  *  - Common verb endings: छ, छन्, छु, छिन्, थियो, थिए, थिएन
  */
-export const CASE_MARKERS: readonly string[] = (
-  [
-    // longest first — composite plural+possessive
-    "हरूकोलागि",
-    "हरूकालागि",
-    "हरूको",
-    "हरूका",
-    "हरूकी",
-    "हरूले",
-    "हरूलाई",
-    "हरूमा",
-    "हरूबाट",
-    "हरूसँग",
-    "हरूसम्म",
+export const CASE_MARKERS: readonly string[] = Object.freeze(
+  (
+    [
+      // longest first — composite plural+possessive
+      "हरूकोलागि",
+      "हरूकालागि",
+      "हरूको",
+      "हरूका",
+      "हरूकी",
+      "हरूले",
+      "हरूलाई",
+      "हरूमा",
+      "हरूबाट",
+      "हरूसँग",
+      "हरूसम्म",
 
-    // common postpositions
-    "द्वारा",
-    "तर्फबाट",
-    "बीचमा",
-    "बारेमा",
-    "सम्मको",
-    "सँगको",
-    "तर्फको",
-    "बारे",
-    "सम्म",
-    "सँग",
-    "लागि",
-    "बाट",
-    "तर्फ",
-    "तिर",
+      // common postpositions
+      "द्वारा",
+      "तर्फबाट",
+      "बीचमा",
+      "बारेमा",
+      "सम्मको",
+      "सँगको",
+      "तर्फको",
+      "बारे",
+      "सम्म",
+      "सँग",
+      "लागि",
+      "बाट",
+      "तर्फ",
+      "तिर",
 
-    // perfect-aspect verb suffixes — independent-vowel form (after vowel stem)
-    "एका",
-    "एकी",
-    "एको",
-    // perfect-aspect verb suffixes — vowel-sign form (after consonant stem)
-    "ेका",
-    "ेकी",
-    "ेको",
+      // perfect-aspect verb suffixes — independent-vowel form (after vowel stem)
+      "एका",
+      "एकी",
+      "एको",
+      // perfect-aspect verb suffixes — vowel-sign form (after consonant stem)
+      "ेका",
+      "ेकी",
+      "ेको",
 
-    // common verb endings (auxiliaries)
-    "थिएन",
-    "हुनेछ",
-    "हुन्छ",
-    "हुने",
-    "थियो",
-    "थिए",
-    "छन्",
-    "छिन्",
-    "छु",
-    "छौ",
+      // common verb endings (auxiliaries)
+      "थिएन",
+      "हुनेछ",
+      "हुन्छ",
+      "हुने",
+      "थियो",
+      "थिए",
+      "छन्",
+      "छिन्",
+      "छु",
+      "छौ",
 
-    // single-syllable case markers
-    "लाई",
-    "ले",
-    "को",
-    "की",
-    "का",
-    "मा",
+      // single-syllable case markers
+      "लाई",
+      "ले",
+      "को",
+      "की",
+      "का",
+      "मा",
 
-    // verb-form suffixes (infinitive / continuous)
-    "नु",
-    "दै",
+      // verb-form suffixes (infinitive / continuous)
+      "नु",
+      "दै",
 
-    // plural marker
-    "हरू",
+      // plural marker
+      "हरू",
 
-    // present aux
-    "छ",
-  ] as const
-)
-  .slice()
-  .sort((a, b) => b.length - a.length);
+      // present aux
+      "छ",
+    ] as const
+  )
+    .slice()
+    .sort((a, b) => b.length - a.length),
+);
 
 /**
  * Curated Nepali stopword list — pronouns, particles, conjunctions, common
- * auxiliaries, and intensifiers. ~250 words. Override via `StopwordOptions.extra`
+ * auxiliaries, and intensifiers. ~220 words. Override via `StopwordOptions.extra`
  * / `exclude` if your domain needs different filtering.
+ *
+ * Only function words live here: pronouns, particles, conjunctions,
+ * quantifiers and auxiliaries. Content adjectives (e.g. "राम्रो", "ठूलो",
+ * "नयाँ") are deliberately **not** stopwords — they carry the meaning a user
+ * searches for ("ठूलो भूकम्प", "राम्रो खेल") and dropping them wrecks
+ * relevance for any downstream index, classifier or sentiment analyser.
  */
-export const STOPWORDS: ReadonlySet<string> = new Set([
+export const STOPWORDS: ReadonlySet<string> = immutableSet([
   // pronouns (1st/2nd/3rd person)
   "म", "मेरो", "मेरी", "मलाई", "मैले", "मसँग",
   "हामी", "हाम्रो", "हाम्री", "हामीलाई", "हामीले", "हामीसँग",
@@ -118,14 +139,14 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   "उनीहरू", "उनीहरूको", "उनीहरूले", "उनीहरूलाई",
 
   // demonstratives
-  "यो", "यी", "यस", "यसको", "यसलाई", "यसले", "यसमा", "यसरी", "यसैले",
-  "त्यो", "ती", "त्यस", "त्यसको", "त्यसलाई", "त्यसले", "त्यसमा", "त्यस्तो", "त्यसरी",
+  "यो", "यी", "यस", "यसको", "यसलाई", "यसले", "यसमा", "यसैले",
+  "त्यो", "ती", "त्यस", "त्यसको", "त्यसलाई", "त्यसले", "त्यसमा", "त्यस्तो",
 
   // interrogatives
-  "के", "क", "कुन", "कस्तो", "कति", "कहाँ", "कहिले", "किन", "कसरी", "को", "कसले", "कसको", "कसलाई",
+  "के", "क", "कुन", "कस्तो", "कति", "कहाँ", "कहिले", "किन", "कसरी", "कसले", "कसको", "कसलाई",
 
   // particles / adverbs
-  "पनि", "मात्र", "मात्रै", "नै", "त", "है", "हो", "होइन",
+  "पनि", "मात्र", "मात्रै", "नै", "त", "है", "हो",
   "अब", "अहिले", "अघि", "पछि", "पहिले", "उसो", "तब", "तर्सेपछि", "त्यसपछि",
   "यहाँ", "त्यहाँ", "यता", "उता", "कता", "जता",
   "यसरी", "त्यसरी", "जसरी",
@@ -173,11 +194,6 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   "त्यसकारण", "त्यसैले", "त्यसकारणले", "त्यसैगरी",
   "अर्को", "अर्का", "अर्की",
 
-  // very-frequent qualifiers
-  "ठूलो", "ठूला", "ठूली", "सानो", "साना", "सानी",
-  "नयाँ", "पुरानो", "पुराना", "पुरानी",
-  "राम्रो", "राम्रा", "राम्री", "नराम्रो", "नराम्रा",
-
   // expressions of degree
   "एकदम", "साह्रै", "बढी", "अति", "अझै", "अझ",
 ]);
@@ -186,8 +202,10 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
  * Number-word values (Devanagari) used by `extractNumbers`. Subset of what
  * `nepali-numbers-pro-max` exposes — kept self-contained so this package
  * has zero deps.
+ *
+ * The map is immutable: `NUMBER_WORDS.set(...)` throws a `TypeError`.
  */
-export const NUMBER_WORDS: ReadonlyMap<string, bigint> = new Map([
+export const NUMBER_WORDS: ReadonlyMap<string, bigint> = immutableMap([
   // 0-9
   ["शून्य", 0n], ["एक", 1n], ["दुई", 2n], ["तीन", 3n], ["चार", 4n],
   ["पाँच", 5n], ["छ", 6n], ["सात", 7n], ["आठ", 8n], ["नौ", 9n],

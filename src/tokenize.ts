@@ -2,16 +2,23 @@
  * Sentence / word / character tokenizers for Nepali Devanagari text.
  *
  * Rules:
- *  - Sentence splits on `।` (poorna virama / U+0964), `॥` (U+0965), `?`, `!`,
- *    and `.` (where the dot isn't part of an abbreviation or decimal).
+ *  - Sentence splits on `।` (poorna virama / U+0964), `॥` (U+0965), `?`
+ *    and `!` when they are followed by whitespace or the end of the string.
+ *    A Latin `.` never splits: it is far too noisy in mixed text (decimals,
+ *    abbreviations, domains), so `.` is deliberately left alone.
  *  - Word splits on whitespace + Devanagari/Latin punctuation.
  *  - Character iteration uses Unicode code points (handles surrogate pairs
  *    and combining marks gracefully).
  *
- * All tokenizers run NFC normalization first so callers don't have to.
+ * The sentence and word tokenizers run NFC normalization and drop
+ * ZWNJ / ZWJ first, so callers don't have to.
  */
 
-const SENTENCE_BOUNDARY_RE = /([।॥?!]+)\s+|([।॥?!]+)$/gu;
+import { assertString, stripZeroWidthChars } from "./internal.js";
+
+/** Punctuation that separates words (Devanagari + Latin). */
+const WORD_SEPARATOR_RE =
+  /[\s।॥,;:()'"‘’“”.?!|/\\\[\]{}<>—–−…\-]+/u;
 
 /**
  * Tokenize text into sentences. Splits on `।`, `॥`, `?`, `!` while keeping
@@ -22,8 +29,9 @@ const SENTENCE_BOUNDARY_RE = /([।॥?!]+)\s+|([।॥?!]+)$/gu;
  * // ["नमस्ते।", "तपाईंलाई कस्तो छ?"]
  */
 export function tokenizeSentences(text: string): string[] {
-  if (typeof text !== "string" || text.length === 0) return [];
-  const normalized = text.normalize("NFC").trim();
+  assertString(text, "tokenizeSentences");
+  if (text.length === 0) return [];
+  const normalized = stripZeroWidthChars(text.normalize("NFC")).trim();
   if (normalized.length === 0) return [];
 
   // Walk through; whenever we hit a sentence-ending punctuation followed by
@@ -56,10 +64,10 @@ export function tokenizeSentences(text: string): string[] {
  * // ["म", "नेपालमा", "बस्छु"]
  */
 export function tokenizeWords(text: string): string[] {
-  if (typeof text !== "string" || text.length === 0) return [];
-  return text
-    .normalize("NFC")
-    .split(/[\s।॥,;:()'"‘’“”.?!|/\\\[\]{}<>—–−]+/u)
+  assertString(text, "tokenizeWords");
+  if (text.length === 0) return [];
+  return stripZeroWidthChars(text.normalize("NFC"))
+    .split(WORD_SEPARATOR_RE)
     .filter((s) => s.length > 0);
 }
 
@@ -71,6 +79,7 @@ export function tokenizeWords(text: string): string[] {
  * tokenizeCharacters("नेपाल"); // ["न", "े", "प", "ा", "ल"]
  */
 export function tokenizeCharacters(text: string): string[] {
-  if (typeof text !== "string" || text.length === 0) return [];
+  assertString(text, "tokenizeCharacters");
+  if (text.length === 0) return [];
   return [...text.normalize("NFC")];
 }

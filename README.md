@@ -73,7 +73,7 @@ isDevanagari("नेपाल");   // true
 detectScript("Hi नमस्ते");// "mixed"
 
 extractNumbers("मलाई २ लाख ५ हजार चाहिन्छ");
-// [{ value: 205000n, raw: "२ लाख ५ हजार", start: 6, end: 18 }]
+// [{ value: 205000n, raw: "२ लाख ५ हजार", start: 5, end: 17 }]
 ```
 
 ---
@@ -115,6 +115,14 @@ extractNumbers("मलाई २ लाख ५ हजार चाहिन्�
 | `containsLatin(s)` | At least one Latin (A-Z / a-z) char |
 | `detectScript(s)` | `"devanagari" \| "latin" \| "mixed" \| "none"` |
 | `mixedScriptRatio(s)` | Devanagari fraction over (Devanagari + Latin) chars |
+
+Exported character-class regexes (for custom pipelines):
+
+| Constant | Matches |
+|---|---|
+| `DEVANAGARI_BLOCK_RE` | The Devanagari Unicode block (U+0900–U+097F) |
+| `LATIN_BLOCK_RE` | The Latin Unicode block (U+0041–U+005A / U+0061–U+007A) |
+| `DEVANAGARI_DIGITS_RE` | Devanagari digits `०`–`९` |
 
 </details>
 
@@ -185,7 +193,7 @@ function indexable(text: string): string[] {
 }
 
 indexable("म नेपालमा बस्छु। नेपाल राम्रो छ।");
-// ["नेपाल", "बस्", "नेपाल", "राम्र"]
+// ["नेपाल", "बस्", "नेपाल", "राम्रो"]
 ```
 
 ### Route mixed-script content
