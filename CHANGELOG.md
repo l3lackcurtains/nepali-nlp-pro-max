@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/l3lackcurtains/nepali-nlp-pro-max/compare/v2.0.0...v2.1.0) (2026-11-28)
+
+
+### Features
+
+* add Nepali NLP utilities for text processing ([254f779](https://github.com/l3lackcurtains/nepali-nlp-pro-max/commit/254f779952ddec13a18842856ba7c572dd20a085))
+* modernize toolchain and fix correctness issues for 2026-2027 ([fc2266f](https://github.com/l3lackcurtains/nepali-nlp-pro-max/commit/fc2266f7ff0159cf503796643a8a8cf4b591c9a8))
+
 ## [2.0.0] - 2026-11-28
 
 > **Major release.** The stopword list changed, the tokenizers split differently, and every public function now throws a `TypeError` on non-string input. Read the *Changed (BREAKING)* list below before upgrading.

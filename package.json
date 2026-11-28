@@ -1,6 +1,6 @@
 {
   "name": "nepali-nlp-pro-max",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "📚 Nepali natural language processing — Devanagari normalizer, sentence and word tokenizer, curated stopwords, light stemmer, script detection, embedded number-word extraction.",
   "type": "module",
   "main": "./dist/index.cjs",
